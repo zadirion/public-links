@@ -62,10 +62,28 @@ function Find-XnaDir {
     foreach ($c in $candidates) {
         if (Test-Path (Join-Path $c 'Microsoft.Xna.Framework.dll')) { return $c }
     }
-    # GAC fallback
     $gac = Get-ChildItem 'C:\Windows\Microsoft.NET\assembly\GAC_32' -Recurse -Filter 'Microsoft.Xna.Framework.dll' -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($gac) { return $gac.Directory.FullName }
     return $null
+}
+
+function Extract-ReLogic([string]$TerrariaExe, [string]$OutPath) {
+    Write-Host '        Extracting ReLogic.dll from Terraria.exe...'
+    $objDir = Split-Path $OutPath -Parent
+    if (-not (Test-Path $objDir)) { New-Item -ItemType Directory -Force -Path $objDir | Out-Null }
+    try {
+        $asm = [System.Reflection.Assembly]::ReflectionOnlyLoadFrom($TerrariaExe)
+        $stream = $asm.GetManifestResourceStream('Terraria.Libraries.ReLogic.ReLogic.dll')
+        if (-not $stream) { throw 'ReLogic.dll resource not found' }
+        $fs = [System.IO.File]::Create($OutPath)
+        $stream.CopyTo($fs)
+        $fs.Dispose()
+        $stream.Dispose()
+        Write-Host '        ReLogic.dll extracted.'
+    } catch {
+        Write-Log "        ReLogic extraction failed: $_"
+        $script:Failed = $true
+    }
 }
 
 # --- main ---
@@ -154,8 +172,12 @@ if (-not $XnaDir) {
     Write-Host "        XNA refs: $XnaDir"
 }
 
+$relogicOut = Join-Path $RepoDir 'src\TerrariaTurbo\obj\ReLogic.dll'
+Extract-ReLogic $TerrariaExe $relogicOut
+if ($script:Failed) { Write-Host ''; Write-Host ' SETUP FAILED. Check log.'; exit 1 }
+
 $csproj = Join-Path $RepoDir 'src\TerrariaTurbo\TerrariaTurbo.csproj'
-$buildArgs = @('build', $csproj, '-c', 'Release', "/p:TerrariaDir=$TerrariaDir")
+$buildArgs = @('build', $csproj, '-c', 'Release', "/p:TerrariaDir=$TerrariaDir", "/p:ReLogicDll=$relogicOut")
 if ($XnaDir) { $buildArgs += "/p:XnaDir=$XnaDir" }
 & dotnet @buildArgs *>> $LogFile
 $buildOk = ($LASTEXITCODE -eq 0)
