@@ -54,6 +54,20 @@ function Install-PortableDotnet {
     }
 }
 
+function Find-XnaDir {
+    $candidates = @(
+        'C:\Program Files (x86)\Microsoft XNA\XNA Game Studio\v4.0\References\Windows\x86',
+        'C:\Program Files\Microsoft XNA\XNA Game Studio\v4.0\References\Windows\x86'
+    )
+    foreach ($c in $candidates) {
+        if (Test-Path (Join-Path $c 'Microsoft.Xna.Framework.dll')) { return $c }
+    }
+    # GAC fallback
+    $gac = Get-ChildItem 'C:\Windows\Microsoft.NET\assembly\GAC_32' -Recurse -Filter 'Microsoft.Xna.Framework.dll' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($gac) { return $gac.Directory.FullName }
+    return $null
+}
+
 # --- main ---
 Set-Content $LogFile "============================================================`n TerrariaTurbo setup started $(Get-Date)`n============================================================"
 
@@ -113,7 +127,7 @@ if (Test-Path $RepoDir) {
 Write-Host '        Repo ready.'
 
 Write-Host ''
-Write-Host ' [4/6] Locating Terraria.exe for ReLogic.dll extraction...'
+Write-Host ' [4/6] Locating Terraria.exe...'
 $TerrariaExe = $null
 foreach ($d in 'C','D','E','F','G') {
     foreach ($p in @("$d`:\SteamLibrary\steamapps\common\Terraria\Terraria.exe",
@@ -130,26 +144,20 @@ Write-Host "        Found: $TerrariaExe"
 $TerrariaDir = Split-Path $TerrariaExe -Parent
 
 Write-Host ''
-Write-Host ' [5/6] Extracting ReLogic.dll and building...'
-try {
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $zip = [IO.Compression.ZipFile]::OpenRead($TerrariaExe)
-    $entry = $zip.Entries | Where-Object FullName -eq 'ReLogic.dll' | Select-Object -First 1
-    if (-not $entry) { throw 'ReLogic.dll not found inside Terraria.exe' }
-    $out = Join-Path $RepoDir 'ReLogic.dll'
-    $reader = New-Object IO.BinaryReader($entry.Open())
-    [IO.File]::WriteAllBytes($out, $reader.ReadBytes($entry.Length))
-    $reader.Close()
-    $zip.Dispose()
-    Write-Log '        ReLogic.dll extracted.'
-} catch {
-    Write-Log "        ReLogic.dll extraction failed: $_"
-    Write-Host 'ReLogic.dll extraction failed. See log.'
-    Write-Host ''; Write-Host ' SETUP FAILED. Check log.'; exit 1
+Write-Host ' [5/6] Locating XNA reference assemblies and building...'
+$XnaDir = Find-XnaDir
+if (-not $XnaDir) {
+    Write-Log '        WARNING: Could not find Microsoft.Xna.Framework.dll. Build may fail on XNA references.'
+    Write-Host '        WARNING: XNA refs not found. Trying build anyway...'
+    $XnaDir = ''
+} else {
+    Write-Host "        XNA refs: $XnaDir"
 }
 
 Push-Location $RepoDir
-dotnet build -c Release *>> $LogFile
+$buildArgs = @('build', '-c', 'Release', "/p:TerrariaDir=$TerrariaDir")
+if ($XnaDir) { $buildArgs += "/p:XnaDir=$XnaDir" }
+& dotnet @buildArgs *>> $LogFile
 $buildOk = ($LASTEXITCODE -eq 0)
 Pop-Location
 if (-not $buildOk) { Write-Host 'Build failed. See log.'; Write-Host ''; Write-Host ' SETUP FAILED. Check log.'; exit 1 }
