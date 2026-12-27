@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$RepoUrl   = 'https://github.com/ZxcMooreZxc/TerrariaTurbo.git'
+$RepoUrl   = 'https://github.com/zadirion/TerrariaTurbo.git'
 $RepoDir   = Join-Path $ScriptDir 'TerrariaTurbo'
 $ToolsDir  = Join-Path $ScriptDir 'tools'
 $LogFile   = Join-Path $ScriptDir 'terraturbosetup.log'
@@ -116,7 +116,7 @@ if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
 if ($script:Failed) { Write-Host ''; Write-Host ' SETUP FAILED. Check log.'; exit 1 }
 
 Write-Host ''
-Write-Host ' [3/6] Cloning TerrariaTurbo...'
+Write-Host ' [3/6] Cloning TerrariaTurbo (zadirion fork with ReLogic preload)...'
 if (Test-Path $RepoDir) {
     Write-Host '        Folder exists, pulling latest...'
     Push-Location $RepoDir; git pull *>> $LogFile; Pop-Location
