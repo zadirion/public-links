@@ -154,12 +154,11 @@ if (-not $XnaDir) {
     Write-Host "        XNA refs: $XnaDir"
 }
 
-Push-Location $RepoDir
-$buildArgs = @('build', '-c', 'Release', "/p:TerrariaDir=$TerrariaDir")
+$csproj = Join-Path $RepoDir 'src\TerrariaTurbo\TerrariaTurbo.csproj'
+$buildArgs = @('build', $csproj, '-c', 'Release', "/p:TerrariaDir=$TerrariaDir")
 if ($XnaDir) { $buildArgs += "/p:XnaDir=$XnaDir" }
 & dotnet @buildArgs *>> $LogFile
 $buildOk = ($LASTEXITCODE -eq 0)
-Pop-Location
 if (-not $buildOk) { Write-Host 'Build failed. See log.'; Write-Host ''; Write-Host ' SETUP FAILED. Check log.'; exit 1 }
 Write-Host '        Build succeeded.'
 
